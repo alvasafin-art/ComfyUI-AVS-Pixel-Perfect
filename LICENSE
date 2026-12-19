@@ -1,5 +1,10 @@
 MIT License
 
+AVS Pixel Perfect
+Copyright (c) 2026 alvasafin-art
+
+Upstream copyright notices for adapted code
+
 Copyright (c) 2026 Dennis van der Stelt
 
 Portions of the image-processing math (tone curve interpolation, exposure and
