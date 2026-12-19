@@ -2,6 +2,8 @@
 
 Preserve original image pixels during AI image editing without drawing masks. AVS Pixel Perfect helps keep backgrounds, textures, and fine details stable as you make local edits over multiple generations.
 
+Created by [alvasafin-art](https://github.com/alvasafin-art).
+
 ![Qwen Image 2.1 Turbo portrait after five edits, without AVS Pixel Perfect on the left and with it on the right](examples/qwen-portrait.png)
 
 *Qwen Image 2.1 Turbo after five consecutive generations. Each edit used the previous result as its input.*
