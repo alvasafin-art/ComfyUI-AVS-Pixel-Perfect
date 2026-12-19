@@ -17,6 +17,8 @@ Preserve original image pixels during AI image editing without drawing masks. AV
 
 **Prepare** repeats the outermost rows and columns until both dimensions are multiples of 32. The image inside that border stays at its working resolution.
 
+If you bypass Prepare for a comparison, the model may receive a different number of pixels and a different latent size. That can change the generated edit, even with the same seed. For a controlled comparison, feed both branches the same prepared image and crop the same border from the branch that skips Restore.
+
 **Restore** removes the added border and checks for small shifts between the source and the generated image. It compares the aligned images, copies original pixels into areas it detects as unchanged, and blends the edges around the edit. The result has the same dimensions as the image that entered Prepare. The restoration runs on the CPU.
 
 The pack is model-agnostic. It works with image-editing models that accept an image and return a decoded RGB image at the prepared dimensions. The examples below use **FLUX.2 Klein 9B Distilled** and **Qwen Image 2.1 Turbo**. Automatic detection works best for local edits. Subtle edits can be mistaken for drift, so use the decoded result directly for intentional full-image changes such as a global color grade.
