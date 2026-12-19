@@ -71,4 +71,4 @@ Each comparison shows the final outputs after five generations. Each generation 
 
 Example source photos: [portrait by long_phung](https://pixabay.com/photos/8344939/), [still life by josealbafotos](https://pixabay.com/photos/1085001/), and [landscape by mbll](https://pixabay.com/photos/1934897/). Built with Codex.
 
-The restoration algorithm was adapted from [Layka](https://github.com/alvasafin-art/Layka). The code license is in [LICENSE](LICENSE).
+The restoration algorithm was adapted from [Layka](https://github.com/alvasafin-art/Layka). The [MIT license](LICENSE) preserves the copyright notices from the upstream project.
