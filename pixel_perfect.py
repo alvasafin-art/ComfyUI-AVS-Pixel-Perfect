@@ -8,7 +8,7 @@ from numba import njit
 
 
 MAX_BACKGROUND_SHIFT = 96
-REACH = 5
+DEFAULT_FEATHER = 5
 
 
 def _register(source, edit):
@@ -205,7 +205,7 @@ def _diffuse_offsets(field, colors, stable):
 
 
 @njit
-def _upsample_offset(colors, field, edit, distance):
+def _upsample_offset(colors, field, edit, distance, feather_px):
     height, width = distance.shape
     grid_h, grid_w = colors.shape[:2]
     result = np.zeros((height, width, 3), dtype=np.float32)
@@ -213,7 +213,7 @@ def _upsample_offset(colors, field, edit, distance):
         v = max(np.float32(0), (np.float32(y) + np.float32(0.5)) * np.float32(grid_h)
                 / np.float32(height) - np.float32(0.5))
         for x in range(width):
-            if distance[y, x] >= REACH:
+            if distance[y, x] >= feather_px:
                 continue
             u = max(np.float32(0), (np.float32(x) + np.float32(0.5)) * np.float32(grid_w)
                     / np.float32(width) - np.float32(0.5))
@@ -236,22 +236,22 @@ def _upsample_offset(colors, field, edit, distance):
     return result
 
 
-def _background_correction(source, edit, distance):
+def _background_correction(source, edit, distance, feather_px):
     height, width = distance.shape
     scale = min(0.25, 384.0 / max(width, height))
     size = max(1, round(width * scale)), max(1, round(height * scale))
     original = cv2.resize(source, size, interpolation=cv2.INTER_AREA)[:, :, :3].astype(np.float32)
     colors = cv2.resize(edit, size, interpolation=cv2.INTER_AREA)[:, :, :3].astype(np.float32)
-    stable = cv2.resize((distance > REACH).astype(np.float32), size, interpolation=cv2.INTER_AREA)
+    stable = cv2.resize((distance > feather_px).astype(np.float32), size, interpolation=cv2.INTER_AREA)
     offsets = original - colors
     known = (stable >= 0.999) & (np.max(np.abs(offsets), axis=2) <= MAX_BACKGROUND_SHIFT)
     offsets[~known] = 0
     _diffuse_offsets(offsets, colors, stable)
-    return _upsample_offset(colors, offsets, edit, distance)
+    return _upsample_offset(colors, offsets, edit, distance, feather_px)
 
 
 @njit
-def _composite(source, edit, distance, correction):
+def _composite(source, edit, distance, correction, feather_px):
     height, width = source.shape[:2]
     analysis_h, analysis_w = distance.shape
     result = np.empty((height, width, 3), dtype=np.uint8)
@@ -261,7 +261,7 @@ def _composite(source, edit, distance, correction):
         for x in range(width):
             col = x * analysis_w // width
             d = distance[row, col]
-            if d >= REACH:
+            if d >= feather_px:
                 result[y, x] = source[y, x, :3]
                 restored[y, x] = True
                 continue
@@ -277,7 +277,7 @@ def _composite(source, edit, distance, correction):
             field = correction[row, col]
             residual = _max_rgb(r + field[0], g + field[1], blue + field[2])
             gain = _smooth_weight(difference / np.float32(14)) if residual > difference else np.float32(1)
-            mix = _smooth_weight(np.float32(1) - d / np.float32(REACH))
+            mix = _smooth_weight(np.float32(1) - d / np.float32(feather_px))
             edge = _smooth_weight(d / np.float32(3))
             mix *= np.float32(1) - edge * (np.float32(1) - _smooth_weight(
                 (min(difference, residual) - np.float32(5)) / np.float32(15)))
@@ -287,8 +287,8 @@ def _composite(source, edit, distance, correction):
     return result, restored
 
 
-def restore_rgb8(source_rgb, edit_rgb):
-    """Return composited RGB8 and pixels to copy from the original float tensor."""
+def restore_rgb8(source_rgb, edit_rgb, feather_px=DEFAULT_FEATHER):
+    """Return composited RGB8 and pixels to copy from the reference float tensor."""
     height, width = source_rgb.shape[:2]
     if np.array_equal(source_rgb, edit_rgb):
         return source_rgb, np.ones((height, width), dtype=bool)
@@ -313,5 +313,9 @@ def restore_rgb8(source_rgb, edit_rgb):
         return edit[:, :, :3], np.zeros((height, width), dtype=bool)
     if distance is None:
         return source_rgb, np.ones((height, width), dtype=bool)
-    correction = _background_correction(small_source, small_edit, distance)
-    return _composite(source, edit, distance, correction)
+    if feather_px == 0:
+        unchanged = cv2.resize(distance, (width, height), interpolation=cv2.INTER_NEAREST) > 0
+        unchanged |= np.all(source_rgb == edit[:, :, :3], axis=2)
+        return np.where(unchanged[..., None], source_rgb, edit[:, :, :3]), unchanged
+    correction = _background_correction(small_source, small_edit, distance, feather_px)
+    return _composite(source, edit, distance, correction, feather_px)

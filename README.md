@@ -13,17 +13,36 @@ Created by [alvasafin-art](https://github.com/alvasafin-art).
 1. Add **AVS Pixel Perfect Prepare** from **AVS → Pixel Perfect**. Connect your source image to it and send its `image` output to your image-editing workflow. Place Prepare after any resizing you want to keep.
 2. Use the prepared dimensions for generation. If your workflow sets the latent size explicitly, connect Prepare’s `width` and `height` outputs to those inputs.
 3. Add **AVS Pixel Perfect Restore** after **VAE Decode**. Connect the decoded RGB image to Restore’s `image` input and connect Prepare’s `frame` directly to Restore’s `frame` input. Save or preview the output of Restore. If your VAE produces RGBA, use the RGB output of **Split Image with Alpha** before Restore.
-4. To make another edit, use the restored result as the next source image.
 
 ## How it works
 
-**Prepare** repeats the outermost rows and columns until both dimensions are multiples of 32. The image inside that border stays at its working resolution.
+**AVS Pixel Perfect** helps preserve backgrounds and fine details across successive local edits. The two nodes detect and blend the edited area automatically, so you can work without drawing a mask.
 
-If you bypass Prepare for a comparison, the model may receive a different number of pixels and a different latent size. That can change the generated edit, even with the same seed. For a controlled comparison, feed both branches the same prepared image and crop the same border from the branch that skips Restore.
+**Prepare** goes before the image-editing model. It repeats the outermost rows and columns until both dimensions are multiples of 32, keeping the image at its original scale. If both dimensions are already multiples of 32, Prepare sends the image through as-is. The `frame` connection carries the reference image and padding coordinates to Restore.
 
-**Restore** removes the added border and checks for small shifts between the source and the generated image. It compares the aligned images, copies original pixels into areas it detects as unchanged, and blends the edges around the edit. The result has the same dimensions as the image that entered Prepare. The restoration runs on the CPU.
+**Restore** goes after **VAE Decode**. It removes any added padding, uses SIFT matches to correct small shifts when it can reliably align the images, and estimates tone drift and texture differences to detect the edited area. It corrects the color near the edit boundary, blends the edge, and copies reference pixels exactly outside the detected edit and its blended edge. This restoration step also runs when Prepare adds zero padding.
 
-The pack is model-agnostic. It works with image-editing models that accept an image and return a decoded RGB image at the prepared dimensions. The examples below use **FLUX.2 Klein 9B Distilled** and **Qwen Image 2.1 Turbo**. Automatic detection works best for local edits. Subtle edits can be mistaken for drift, so use the decoded result directly for intentional full-image changes such as a global color grade.
+Set `feather_px` in Restore to adjust the blend width. The default is **5**. Use **0** for a hard edge or a higher value for a wider blend. Above 2 megapixels, the width is measured on the downsampled change map.
+
+The pack works with image-editing models that return a decoded RGB image at the prepared dimensions. The restored image matches the dimensions of the input to Prepare. Restore runs on the CPU.
+
+## Continue editing the last result
+
+Leave your original image connected to Prepare. After the first edit, turn on **`continue_from_last`**, update the prompt, and click **Queue**. Prepare automatically sends the last restored result from the same workflow to the model, and Restore uses that result as its reference. Earlier edits outside the new detected area and its blended edge are carried forward pixel for pixel.
+
+The toggle is **off by default**. Turn it off to start the next run from the original. If there’s no stored result for the current source image, Prepare starts from that source. The saved result is temporary and clears when ComfyUI restarts. Each pass starts when you click **Queue**.
+
+Use one Restore per Prepare. API callers can send a stable `extra_data.extra_pnginfo.workflow.id` and reuse the same Prepare node ID across runs.
+
+Automatic detection works best for local edits. Very subtle changes can be treated as drift, and repeatedly regenerating the same area can still change its texture. For an intentional full-image change such as a global color grade, use the decoded result directly.
+
+## Example workflows
+
+Open a workflow in ComfyUI, choose your image in **Load Image**, and enter your edit prompt. Both fields start empty. If a model file is missing from the listed loaders, select the matching file from your installation. These workflows were checked in ComfyUI with **Nodes 2.0** enabled.
+
+- [FLUX.2 Klein 9B Distilled](workflows/AVS-v1.1-FLUX2-Klein-9B.json)
+- [FLUX.3 Klein](workflows/AVS-v1.1-FLUX3-Klein.json)
+- [Qwen Image 2.1 Turbo](workflows/AVS-v1.1-Qwen-Image-2.1-Turbo.json)
 
 ## Install with Git
 
@@ -40,6 +59,8 @@ Run the install command with the Python executable used by ComfyUI. If your envi
 ## Results after five consecutive edits
 
 Each comparison shows the final outputs after five generations. Each generation used the previous output in its own branch. The left side is the model output without AVS Pixel Perfect. The right side uses Restore at every step. Within each model pair, the prompt sequence, seed, and working dimensions matched. These comparisons show how background and texture drift accumulate across edits. The model can still miss an edit or apply it to the wrong object.
+
+For a controlled comparison in your own workflow, feed both branches the same prepared image and crop the same border from the branch that skips Restore. Changing the prepared dimensions can change the edit even with the same seed.
 
 ### Qwen Image 2.1 Turbo
 
