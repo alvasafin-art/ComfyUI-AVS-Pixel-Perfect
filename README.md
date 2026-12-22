@@ -36,7 +36,7 @@ Automatic detection works best for local edits. Very subtle changes can be treat
 
 ## Example workflows
 
-Open a workflow in ComfyUI, choose your image in **Load Image**, and enter your edit prompt. Both fields start empty. If a model file is missing from the listed loaders, select the matching file from your installation. These workflows were checked in ComfyUI with **Nodes 2.0** enabled.
+Open a workflow in ComfyUI, choose your image in **Load Image**, and enter your edit prompt. Both fields start empty. If a model file is missing from the listed loaders, select the matching file from your installation.
 
 - [FLUX.2 Klein 9B Distilled](workflows/AVS-v1.1-FLUX2-Klein-9B.json)
 - [FLUX.3 Klein](workflows/AVS-v1.1-FLUX3-Klein.json)
